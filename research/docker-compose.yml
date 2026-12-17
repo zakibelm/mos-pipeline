@@ -1,0 +1,16 @@
+services:
+  mos-research:
+    build: .
+    container_name: mos-research
+    restart: unless-stopped
+    volumes:
+      - mos_research_config:/root/.agent-reach
+    networks:
+      - n8n_default
+
+volumes:
+  mos_research_config:
+
+networks:
+  n8n_default:
+    external: true

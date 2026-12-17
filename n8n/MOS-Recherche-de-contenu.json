@@ -1,0 +1,134 @@
+{
+  "name": "Recherche de contenu - MOS",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mos/research",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "3cb373d3-3dd5-402c-a407-ec37a6b30c99",
+      "name": "Webhook Recherche",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "46b31968-edf7-4656-a3bc-7d6104efbcac"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Valider la demande et préparer un appel par canal\nconst b = $input.first().json.body || {};\nconst query = String(b.query || b.sujet || '').trim();\nif (query.length < 2) throw new Error('VALIDATION_ERROR: query requis (2 caracteres minimum)');\nconst allowed = ['web','youtube','github','reddit'];\nlet channels = Array.isArray(b.channels) && b.channels.length ? b.channels : ['web','youtube','reddit'];\nchannels = channels.filter(c => allowed.includes(c));\nif (!channels.length) throw new Error('VALIDATION_ERROR: aucun canal valide (web, youtube, github, reddit)');\nconst limit = Math.min(Math.max(parseInt(b.limit || 5, 10) || 5, 1), 20);\nreturn channels.map(channel => ({ json: { query, channel, limit } }));"
+      },
+      "id": "26c42b60-cf92-4ffd-a4f7-8a0efb386301",
+      "name": "Valider",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://mos-research:8000/research",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, query: $json.query, limit: $json.limit }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "ca1463b7-cead-4ba0-af18-bf97bef1d557",
+      "name": "Agent Reach",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Regrouper les résultats et les enregistrer dans mos.db (table mos_research)\nconst sqlite3 = require('sqlite3');\nconst query = $('Valider').first().json.query;\nconst results = $input.all().map((i, idx) => {\n  const r = i.json || {};\n  const res = r.result || {};\n  const channel = r.channel || res.channel || $('Valider').all()[idx]?.json.channel || 'inconnu';\n  const items = (res.items || []).map(it => ({ title: it.title || '', url: it.url || '', text: String(it.text || '').slice(0, 400) }));\n  const err = res.ok ? null : ((res.error && (res.error.message || res.error.code)) || (r.error && (r.error.message || r.error)) || 'echec');\n  return { channel, ok: !!res.ok, count: items.length, items, error: err };\n});\nawait new Promise((resolve, reject) => {\n  const db = new sqlite3.Database('/home/node/.n8n/mos.db', e => { if (e) reject(new Error('DB_OPEN_ERROR: ' + e.message)); });\n  db.serialize(() => {\n    db.run('CREATE TABLE IF NOT EXISTS mos_research (id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT NOT NULL, channel TEXT NOT NULL, ok INTEGER NOT NULL, items_json TEXT, error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)');\n    const st = db.prepare('INSERT INTO mos_research (query, channel, ok, items_json, error) VALUES (?,?,?,?,?)');\n    for (const x of results) st.run(query, x.channel, x.ok ? 1 : 0, JSON.stringify(x.items), x.error);\n    st.finalize(e => { db.close(); e ? reject(new Error('DB_WRITE_ERROR: ' + e.message)) : resolve(); });\n  });\n});\nreturn [{ json: { success: true, query, total: results.reduce((a, b) => a + b.count, 0), results } }];"
+      },
+      "id": "766023ab-d1b0-4beb-861e-6d23ce9f41c5",
+      "name": "Regrouper et enregistrer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "6a268f41-a467-4058-9f91-d5be74f9ec40",
+      "name": "Répondre",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Recherche": {
+      "main": [
+        [
+          {
+            "node": "Valider",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valider": {
+      "main": [
+        [
+          {
+            "node": "Agent Reach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Reach": {
+      "main": [
+        [
+          {
+            "node": "Regrouper et enregistrer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Regrouper et enregistrer": {
+      "main": [
+        [
+          {
+            "node": "Répondre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
