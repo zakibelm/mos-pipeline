@@ -1,0 +1,178 @@
+{
+  "name": "Accueil Client - MOS",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mos/intake",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://mos.z12.agency,https://mos.xtream.space"
+        }
+      },
+      "id": "b5f9832e-36fe-47a8-be7f-9a092463f7c2",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "277fcdbd-2504-43f7-b4fd-f9b284eed969"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Valider le formulaire, lire le site (Agent Reach), enregistrer la fiche, preparer le premier appel au modele\nconst axios = require('axios');\nconst sqlite3 = require('sqlite3');\nconst b = $input.first().json.body || {};\nconst clean = (v, n) => String(v || '').trim().slice(0, n);\nconst company = clean(b.company, 120), goal = clean(b.goal, 200), objectives = clean(b.objectives, 1500);\nconst website = clean(b.website, 300), social = clean(b.social, 300), description = clean(b.description, 3000);\nconst errs = [];\nif (company.length < 2) errs.push('nom de l entreprise requis');\nif (!goal) errs.push('ce que vous cherchez est requis');\nif (!website && !social && description.length < 20) errs.push('donnez un lien ou une description de votre produit (20 caracteres minimum)');\nif (website && !/^https?:\\/\\/[^\\s]+\\.[^\\s]+/.test(website)) errs.push('lien du site invalide (commencez par https://)');\nconst images = (Array.isArray(b.images) ? b.images : []).slice(0, 3).filter(s => typeof s === 'string' && /^data:image\\/(jpeg|png|webp);base64,/.test(s) && s.length < 2000000);\nif (errs.length) throw new Error('VALIDATION_ERROR: ' + errs.join(' | '));\nconst session_id = 'mos_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);\nlet site_text = '';\nconst url = website || (social.startsWith('http') ? social : '');\nif (url) {\n  try {\n    const r = await axios.post('http://mos-research:8000/research', { channel: 'web', action: 'read', query: url }, { timeout: 60000 });\n    const it = ((r.data || {}).result || {}).items || [];\n    site_text = it.map(x => (x.title ? x.title + '\\n' : '') + (x.text || '')).join('\\n').slice(0, 6000);\n  } catch (e) { site_text = ''; }\n}\nconst ctx = [\n  'Fiche du client (formulaire) :',\n  '- Entreprise : ' + company,\n  '- Ce qu il cherche : ' + goal,\n  objectives ? '- Besoins / objectifs : ' + objectives : '',\n  website ? '- Site : ' + website : '- Site : aucun',\n  social ? '- Page sociale : ' + social : '',\n  description ? '- Description du produit : ' + description : '',\n  images.length ? '- Images fournies : ' + images.length + ' (jointes)' : '- Images fournies : aucune',\n  site_text ? '\\nContenu lu sur le site (extrait) :\\n' + site_text : (url ? '\\n(Le site n a pas pu etre lu.)' : '')\n].filter(Boolean).join('\\n');\nconst firstAsk = ctx + '\\n\\nCommence la rencontre : salue le client par le nom de son entreprise, resume en quelques lignes ce que tu as compris (en tenant compte des images et du site), donne un premier diagnostic rapide en 3 points, puis pose au plus deux questions pour preciser son objectif et sa clientele ideale.';\nconst userContent = [{ type: 'text', text: firstAsk }].concat(images.map(u => ({ type: 'image_url', image_url: { url: u } })));\nawait new Promise((resolve, reject) => {\n  const db = new sqlite3.Database('/home/node/.n8n/mos.db', e => { if (e) reject(new Error('DB_OPEN_ERROR: ' + e.message)); });\n  db.serialize(() => {\n    db.run('PRAGMA journal_mode=WAL');\n    db.run('CREATE TABLE IF NOT EXISTS mos_intake (session_id TEXT PRIMARY KEY, company TEXT NOT NULL, goal TEXT, objectives TEXT, website TEXT, social TEXT, description TEXT, images_count INTEGER DEFAULT 0, site_text TEXT, context TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)');\n    db.run('CREATE TABLE IF NOT EXISTS mos_chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)');\n    db.run('INSERT INTO mos_intake (session_id, company, goal, objectives, website, social, description, images_count, site_text, context) VALUES (?,?,?,?,?,?,?,?,?,?)',\n      [session_id, company, goal, objectives, website, social, description, images.length, site_text, ctx],\n      e => { db.close(); e ? reject(new Error('DB_WRITE_ERROR: ' + e.message)) : resolve(); });\n  });\n});\nreturn [{ json: { session_id, request: { models: [\"google/gemma-4-31b-it:free\",\"anthropic/claude-haiku-5.5\"], max_tokens: 900, temperature: 0.4, messages: [{ role: 'system', content: \"Tu es le stratege marketing de MOS, le systeme d'operations marketing de Z12 Web Solutions (Quebec). Tu recois une entreprise cliente comme le ferait un consultant lors d'une premiere rencontre.\\nTon role : comprendre l'entreprise et son besoin, definir avec elle son objectif (generer des leads, notoriete, ventes, lancement, fidelisation...), sa clientele ideale (a qui s'adresser), proposer une etude comparative des concurrents et lui donner un diagnostic clair de sa situation.\\nRegles :\\n- Ecris en francais du Quebec, ton chaleureux et professionnel, phrases courtes.\\n- Pose au plus deux questions a la fois, et seulement celles qui font avancer.\\n- N'invente JAMAIS de chiffre, statistique, nom de concurrent, temoignage ou resultat. Distingue ce qui vient du site, des images ou du client, et ce qui est une hypothese.\\n- Ne demande aucune information sensible (finances personnelles, sante, numeros d'identite).\\n- Si une image ou le site contredit la description du client, dis-le avec tact.\\n- Quand tu as assez d'informations, propose un resume structure : entreprise, offre, objectif, clientele ideale, concurrents a etudier, diagnostic (forces, faiblesses, priorites).\" }, { role: 'user', content: userContent }] } } }];"
+      },
+      "id": "5a4ec238-eca6-4c89-8f0f-019fdadb8b05",
+      "name": "Preparer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "00529316-1ebc-457e-aeec-985bcc744824",
+      "name": "OpenRouter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        -80
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "gRUSvHi7aGTGF1Pj",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Enregistrer la premiere reponse du stratege\nconst sqlite3 = require('sqlite3');\nconst session_id = $('Preparer').first().json.session_id;\nconst resp = $input.first().json || {};\nconst reply = (((resp.choices || [])[0] || {}).message || {}).content || '';\nif (!reply) throw new Error('MODEL_ERROR: ' + JSON.stringify(resp.error || resp).slice(0, 300));\nawait new Promise((resolve, reject) => {\n  const db = new sqlite3.Database('/home/node/.n8n/mos.db', e => { if (e) reject(e); });\n  db.run('INSERT INTO mos_chat_messages (session_id, role, content) VALUES (?,?,?)', [session_id, 'assistant', reply], e => { db.close(); e ? reject(e) : resolve(); });\n});\nreturn [{ json: { success: true, session_id, reply, model: resp.model || null } }];"
+      },
+      "id": "0ad4e811-b7e7-49c3-84c3-2bd54c549079",
+      "name": "Enregistrer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -80
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "716e8f93-f526-41d0-a182-33f4718c54e0",
+      "name": "Repondre",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: ($json.error && ($json.error.message || $json.error)) || 'Erreur' }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "7189c6e3-b685-461d-924f-2feab0cbda5d",
+      "name": "Repondre erreur",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Preparer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparer": {
+      "main": [
+        [
+          {
+            "node": "OpenRouter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Repondre erreur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enregistrer": {
+      "main": [
+        [
+          {
+            "node": "Repondre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Repondre erreur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
