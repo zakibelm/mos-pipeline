@@ -1,91 +1,107 @@
-# Setup Guide
+# MOS v4.1-RC1 — Setup Guide
 
 ## Prerequisites
 
-- Supabase account (free tier works for staging)
-- n8n instance (self-hosted or n8n.cloud)
-- OpenRouter account with API key
-- ComfyUI instance (GPU VPS or local)
-- fal.ai account
-- Blotato account
-- Notion workspace with integration enabled
+- **PostgreSQL client** (`psql`) installed locally — for running migrations
+- **n8n** instance (self-hosted or cloud) — v1.x or later
+- **ComfyUI** instance with SDXL base checkpoint
+- **Supabase** project (free tier works for development)
+- **fal.ai** account with API key
+- **Blotato** account with API key
+- **Notion** workspace with integration token
+- **OpenRouter** account with API key
 
-**Note:** Scripts in `scripts/` are for Linux/macOS/CI environments.
-Windows users: use `scripts/migrate.ps1` or run SQL files manually in Supabase SQL Editor.
+---
 
-## Step 1 — Clone and Configure
+## 1. Clone the Repository
 
 ```bash
 git clone https://github.com/zakibelm/mos-pipeline.git
 cd mos-pipeline
 cp .env.example .env
-# Edit .env with your actual values
+# Edit .env with your values
 ```
 
-## Step 2 — Initialize Supabase
+---
 
-1. Create a new Supabase project at [supabase.com](https://supabase.com)
-2. Go to **Settings > API** and copy your Project URL and Service Role Key into `.env`
-3. Run migrations:
+## 2. Supabase Setup
+
+1. Create a new Supabase project
+2. Copy the **Project URL** and **Service Role key** into `.env`
+3. In the Supabase dashboard, go to **Storage** → create a new bucket named `mos-images` → set it to **Public**
+
+---
+
+## 3. Apply Migrations
 
 ```bash
+# Set your database URL
+export DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@db.YOUR_PROJECT_ID.supabase.co:5432/postgres"
+
+# Apply all migrations in order
 ./scripts/migrate.sh
-# Or on Windows:
-# ./scripts/migrate.ps1
+
+# Verify everything was created correctly
+./scripts/smoke-test.sh
 ```
 
-Or run manually in Supabase SQL Editor in order:
-- `migrations/000_extensions.sql`
-- `migrations/001_v4_1_sprint1_base.sql`
-- `migrations/002_v4_1_sprint2_rag.sql`
-- `migrations/003_v4_1_sprint3_comfyui.sql`
-- `migrations/004_v4_1_sprint4_fal.sql`
-- `migrations/005_v4_1_sprint5_blotato.sql`
-- `migrations/006_v4_1_sprint6_learning_loop.sql`
+Expected output from smoke test: `Smoke test passed: 8/8 tables found.`
 
-## Step 3 — Create Storage Bucket
+On Windows, use PowerShell:
+```powershell
+$env:DATABASE_URL = "postgresql://..."
+.\scripts\migrate.ps1
+```
 
-In Supabase Dashboard > Storage:
-1. Create a new bucket named `mos-images`
-2. Set it to **Public** (for image serving)
+---
 
-## Step 4 — Import n8n Workflows
+## 4. Configure n8n
 
-In your n8n instance:
-1. Go to **Workflows > Import**
-2. Import each file from `n8n/` in this order:
+1. Open your n8n instance
+2. Go to **Workflows** → **Import from file**
+3. Import each file from the `n8n/` directory (9 workflows total):
    - `MOS-v4.1-Notion-Sync.json`
    - `MOS-v4.1-Script-Agent.json`
    - `MOS-v4.1-ComfyUI-Submit.json`
-   - `MOS-v4.1-ComfyUI-Poller.json`
+   - `MOS-v4.1-ComfyUI-Callback.json`
    - `MOS-v4.1-Fal-Submit.json`
    - `MOS-v4.1-Fal-Webhook.json`
    - `MOS-v4.1-Fal-Sweeper.json`
    - `MOS-v4.1-Blotato-Publish.json`
    - `MOS-v4.1-Learning-Loop.json`
+4. In n8n **Settings** → **Environment Variables**, add all variables from `.env`
 
-## Step 5 — Configure Environment Variables in n8n
+---
 
-Add all variables from `.env.example` as **n8n credentials** or environment variables on your n8n instance.
+## 5. Configure ComfyUI
 
-## Step 6 — Activate Webhooks
+1. Download `sdxl_base_1.0.safetensors` and place it in `ComfyUI/models/checkpoints/`
+2. Verify ComfyUI is accessible at the URL set in `COMFYUI_BASE_URL`
+3. Test: `curl $COMFYUI_BASE_URL/system_stats` should return JSON
 
-1. Activate the **Notion-Sync** workflow first
-2. Copy the webhook URL from the trigger node
-3. Add it to your Notion integration settings
-4. Activate all other workflows
+The ComfyUI workflow JSON is in `comfyui/reference-image-workflow.json`. It is submitted programmatically by n8n — no manual import needed.
 
-## Step 7 — Run Smoke Test
+---
 
-```bash
-./scripts/smoke-test.sh
-```
+## 6. Activate Webhooks
 
-Expected output: `✓ All 8 tables present. Pipeline ready.`
+Each n8n workflow must be **toggled to active** after import:
 
-## Step 8 — Create Your First Video
+1. Open each workflow in n8n
+2. Click the toggle in the top-right corner
+3. Confirm activation
 
-1. Open your Notion database
-2. Create a new video entry with: Topic, Platform, Tone
-3. The pipeline will trigger automatically
-4. Check the `video_production_notion` table for status updates
+Webhook-based workflows will display their public URL once activated. Copy the fal.ai callback URL and confirm it matches `PUBLIC_WEBHOOK_BASE_URL/webhook/mos-fal-callback`.
+
+---
+
+## 7. Smoke Test
+
+Follow the test scenario in [`docs/e2e-test-plan.md`](e2e-test-plan.md):
+
+1. Create a test video record in Notion
+2. Wait for Notion Sync to pick it up (or trigger manually)
+3. Verify each step progresses through the pipeline
+4. Confirm video is scheduled in Blotato
+
+If any step fails, consult [`docs/troubleshooting.md`](troubleshooting.md).

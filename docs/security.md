@@ -1,50 +1,46 @@
-# Security Guide
+# MOS v4.1-RC1 — Security Guidelines
 
-## Core Rules
+## Secrets Management
 
-1. **Never commit `.env`** — Use `.gitignore` (already configured)
-2. **Service Role Key** — Use only in server-side environments (n8n, backend). Never expose client-side.
-3. **Webhook Authentication** — Always validate `MOS_WEBHOOK_SECRET` on internal webhook calls
-4. **Key Rotation** — Rotate all API keys after staging → production handoff
-5. **RLS** — Enable Row Level Security on all Supabase tables before production
-6. **No infra in docs** — Never include VPS hostnames, IP addresses, Supabase project IDs, or real credentials in documentation or code
+**Never commit `.env`.**  
+Use `.env.example` as the template. All real credentials live only in `.env` (git-ignored) or your deployment platform's secret manager.
 
-## Secrets Scanning
+**Service role key is server-side only.**  
+`SUPABASE_SERVICE_KEY` bypasses RLS. It must only be used in n8n (server-side). Never embed it in client-side code, browser extensions, or public repositories.
 
-This repo uses [gitleaks](https://github.com/gitleaks/gitleaks) in CI to scan for accidentally committed secrets.
+**Anon key is for RLS-protected read-only access.**  
+`SUPABASE_ANON_KEY` is safe to expose to clients, but only after RLS is enabled on all tables.
 
-Run locally before pushing:
-```bash
-docker run -v ${PWD}:/path zricethezav/gitleaks:latest detect --source="/path" --verbose
-```
+## Internal Webhook Security
 
-## Supabase RLS (Pre-Production Checklist)
+All internal webhooks between n8n workflows must include the `X-MOS-Secret` header set to `MOS_WEBHOOK_SECRET`.  
+Generate a strong secret: `openssl rand -hex 32`
 
-Enable RLS on these tables before going to production:
-- `clients`
-- `video_production_notion`
-- `image_generation_queue`
-- `fal_video_queue`
-- `video_memory_notion`
-- `alert_queue`
+Verify this header at the receiving workflow before processing the payload.
+
+## Key Rotation Policy
+
+- Rotate all API keys after any staging or production environment change
+- Rotate immediately if a key is suspected to be compromised
+- Store rotation history in your team's password manager, not in this repo
+
+## Row Level Security (RLS)
+
+Enable RLS on all Supabase tables before going to production.  
+The migrations intentionally leave RLS disabled to simplify development — you must enable it before exposing the anon key.
 
 ```sql
 ALTER TABLE clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE video_production_notion ENABLE ROW LEVEL SECURITY;
--- ... repeat for each table
+-- Repeat for all tables
 ```
 
-## Staging vs Production
+## Public Documentation
 
-- Use **separate Supabase projects** for staging and production
-- Use **different API keys** for each environment
-- Never use production Blotato credentials in staging
-- Tag all staging videos with a prefix to avoid accidental publishing
+Do not include real infrastructure identifiers (hostnames, project IDs, IP addresses) in any documentation, comments, or commit messages.  
+Use placeholders like `YOUR_PROJECT_ID` and `YOUR_HOST`.
 
-## Incident Response
+## Secret Scanning
 
-If you suspect a secret has been committed:
-1. Immediately rotate the affected key
-2. Remove from git history using `git filter-branch` or BFG Repo Cleaner
-3. Force push (coordinate with team)
-4. Notify affected service providers if needed
+Run `gitleaks detect --source .` locally before every push.  
+The CI pipeline (`validate.yml`) also runs gitleaks on every push and pull request — any finding blocks the merge.

@@ -1,11 +1,17 @@
+# Environment — never commit secrets
 .env
 .env.*
 !.env.example
+
+# Dependencies
 node_modules/
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Logs
 *.log
+
+# Temp
 /tmp/
-*.swp
-*.swo
-.idea/
-.vscode/

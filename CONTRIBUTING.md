@@ -1,47 +1,49 @@
 # Contributing to MOS Pipeline
 
-## Anti-Regression Checklist
+## Pull Request Checklist
 
-Before opening a PR, verify:
+Before opening a PR, verify every item below:
 
-- [ ] Any new environment variable is added to `.env.example` with a comment
-- [ ] Any new n8n workflow has a contract documented in `docs/contracts/`
-- [ ] Any new migration has been tested on an empty Supabase project before merge
-- [ ] `gitleaks` scan passes (no secrets committed)
-- [ ] All JSON files in `n8n/` and `comfyui/` are valid (run `jq empty` on each)
-- [ ] CI passes on your branch before requesting review
+### Environment variables
+- [ ] Every new env var is documented in `.env.example` with an explanatory comment
+- [ ] No real credentials appear anywhere in the diff (run `gitleaks detect` locally)
 
-## Commit Message Convention
+### n8n Workflows
+- [ ] Every new or modified workflow has a corresponding contract in `docs/contracts/`
+- [ ] The contract documents: trigger, inputs, outputs, error paths, Supabase RPCs called
+- [ ] The workflow JSON has been exported from n8n and placed in `n8n/`
+
+### Database Migrations
+- [ ] Migration tested on a clean Supabase project (empty schema) before merging
+- [ ] Migration is idempotent where possible (`CREATE ... IF NOT EXISTS`, `ON CONFLICT DO NOTHING`)
+- [ ] Migration follows the naming convention: `NNN_description.sql`
+- [ ] No hard-coded URLs, project IDs, or credentials in SQL files
+
+### Security
+- [ ] `gitleaks detect --source .` passes with zero findings
+- [ ] No real infrastructure identifiers (hostnames, project IDs) in any documentation
+- [ ] RLS is enabled on any new table that will be accessed by client-side code
+
+### Tests
+- [ ] `./scripts/smoke-test.sh` passes after applying the migration
+- [ ] Manual E2E walkthrough completed against the plan in `docs/e2e-test-plan.md`
+
+## Branch Naming
+
+```
+feat/short-description
+fix/short-description
+chore/short-description
+docs/short-description
+```
+
+## Commit Style
 
 Use conventional commits:
+- `feat:` — new feature
+- `fix:` — bug fix
+- `docs:` — documentation only
+- `chore:` — build, config, tooling
+- `ci:` — CI pipeline changes
 
-```
-feat:    New feature or workflow
-fix:     Bug fix (including SQL corrections)
-docs:    Documentation changes
-chore:   Tooling, scripts, CI
-ci:      GitHub Actions changes
-refactor: Code refactoring without behavior change
-```
-
-## Adding a New Migration
-
-1. Create `migrations/00X_description.sql`
-2. Test it on a fresh Supabase project (empty DB)
-3. Add a corresponding `migrations/rollbacks/00X_rollback.sql`
-4. Update `migrations/validate/smoke-test.sql` if new tables/functions are added
-5. Run `scripts/smoke-test.sh` to validate
-
-## Adding a New n8n Workflow
-
-1. Export the workflow as JSON to `n8n/MOS-vX.Y-Name.json`
-2. Ensure no hardcoded credentials or URLs (use env vars)
-3. Create `docs/contracts/service-name.md` if integrating a new external service
-4. Document the workflow in `docs/operations.md`
-
-## Security Rules
-
-- Never commit `.env` or any file containing real API keys
-- Never include VPS hostnames, IP addresses, or project IDs in documentation
-- Always use `MOS_WEBHOOK_SECRET` on internal webhook endpoints
-- Rotate API keys after staging/prod handoff
+One commit per logical change. Do not bundle unrelated files.

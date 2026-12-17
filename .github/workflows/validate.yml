@@ -2,44 +2,36 @@ name: Validate
 
 on:
   push:
-    branches: [main]
+    branches: ["main"]
   pull_request:
-    branches: [main]
+    branches: ["main"]
 
 jobs:
   validate-json:
-    name: Validate JSON Files
+    name: Validate JSON files
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install jq
-        run: sudo apt-get install -y jq
-
-      - name: Validate n8n JSON workflows
+      - name: Validate n8n workflow JSON files
         run: |
-          for f in n8n/*.json; do
-            echo "Checking $f..."
-            jq empty "$f" && echo "  OK: $f" || { echo "  FAIL: $f"; exit 1; }
+          find n8n/ -name "*.json" | while read f; do
+            echo "Checking $f"
+            jq empty "$f" || exit 1
           done
 
-      - name: Validate ComfyUI JSON workflows
+      - name: Validate ComfyUI workflow JSON files
         run: |
-          for f in comfyui/*.json; do
-            echo "Checking $f..."
-            jq empty "$f" && echo "  OK: $f" || { echo "  FAIL: $f"; exit 1; }
+          find comfyui/ -name "*.json" | while read f; do
+            echo "Checking $f"
+            jq empty "$f" || exit 1
           done
-
-      - name: All JSON valid
-        run: echo "All JSON files passed validation"
 
   scan-secrets:
-    name: Scan for Secrets (gitleaks)
+    name: Secret scanning
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 

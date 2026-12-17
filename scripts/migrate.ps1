@@ -1,43 +1,39 @@
-# MOS v5.0 — Database Migration Script (Windows / PowerShell)
+# migrate.ps1 — Apply MOS v4.1-RC1 migrations in order (Windows PowerShell)
+# Usage: $env:DATABASE_URL="postgres://..."; .\scripts\migrate.ps1
+param()
+$ErrorActionPreference = 'Stop'
 
-$ErrorActionPreference = "Stop"
-
-if (Test-Path ".env") {
-    Get-Content ".env" | ForEach-Object {
-        if ($_ -match "^([^#][^=]+)=(.+)$") {
-            [System.Environment]::SetEnvironmentVariable($Matches[1].Trim(), $Matches[2].Trim())
-        }
-    }
-}
-
-if (-not $env:SUPABASE_URL -or -not $env:SUPABASE_SERVICE_KEY) {
-    Write-Error "ERROR: SUPABASE_URL and SUPABASE_SERVICE_KEY must be set in .env"
+if (-not $env:DATABASE_URL) {
+    Write-Error "DATABASE_URL is not set."
     exit 1
 }
 
-$ProjectId = $env:SUPABASE_URL -replace "https://", "" -replace ".supabase.co", ""
-$DbUrl = "postgresql://postgres:$($env:SUPABASE_SERVICE_KEY)@db.$ProjectId.supabase.co:5432/postgres"
+$migrationsDir = Join-Path $PSScriptRoot "..\migrations" | Resolve-Path
 
-Write-Host "Starting MOS migrations... Project: $ProjectId" -ForegroundColor Cyan
-
-$Migrations = @(
-    "migrations/000_extensions.sql",
-    "migrations/001_v4_1_sprint1_base.sql",
-    "migrations/002_v4_1_sprint2_rag.sql",
-    "migrations/003_v4_1_sprint3_comfyui.sql",
-    "migrations/004_v4_1_sprint4_fal.sql",
-    "migrations/005_v4_1_sprint5_blotato.sql",
-    "migrations/006_v4_1_sprint6_learning_loop.sql"
+$migrations = @(
+    "000_extensions.sql",
+    "001_v4_1_sprint1_base.sql",
+    "002_v4_1_sprint2_rag.sql",
+    "003_v4_1_sprint3_comfyui.sql",
+    "004_v4_1_sprint4_fal.sql",
+    "005_v4_1_sprint5_blotato.sql",
+    "006_v4_1_sprint6_learning_loop.sql"
 )
 
-foreach ($migration in $Migrations) {
-    if (Test-Path $migration) {
-        Write-Host "  Applying $migration..." -NoNewline
-        & psql $DbUrl -f $migration -q
-        Write-Host " OK" -ForegroundColor Green
-    } else {
-        Write-Error "  ERROR: $migration not found"; exit 1
+Write-Host "Applying MOS v4.1-RC1 migrations..."
+
+foreach ($migration in $migrations) {
+    $file = Join-Path $migrationsDir $migration
+    if (-not (Test-Path $file)) {
+        Write-Error "Missing: $file"
+        exit 1
+    }
+    Write-Host "  -> $migration"
+    & psql $env:DATABASE_URL -f $file --single-transaction -v ON_ERROR_STOP=1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Migration failed: $migration"
+        exit $LASTEXITCODE
     }
 }
 
-Write-Host "All migrations applied!" -ForegroundColor Green
+Write-Host "All migrations applied successfully."
