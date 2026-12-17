@@ -26,3 +26,11 @@ Sortie : `{ success, query, total, results[] }` ; chaque recherche est enregistr
 
 - Reddit et X demandent une session connectée (`agent-reach login reddit`) ; X est marqué expérimental et n'est pas autorisé par le service.
 - `web` utilise la recherche Exa ; `youtube` utilise yt-dlp (peut casser quand YouTube change).
+
+## Accueil client (stratège MOS)
+
+- Page : `web/accueil.html`, servie sur `https://mos.z12.agency/accueil.html`.
+- `POST /api/mos/intake` → workflow « Accueil Client - MOS » : valide le formulaire, lit le site via `mos-research` (`web read`), enregistre la fiche dans `mos_intake`, premier message du stratège (images incluses).
+- `POST /api/mos/chat` → workflow « Chat Client - MOS » : `{ session_id, message }`, historique dans `mos_chat_messages` (30 messages client max par session).
+- Modèle : OpenRouter, `google/gemma-4-31b-it:free` puis repli `anthropic/claude-haiku-5.5`.
+- nginx : `client_max_body_size 8m` sur `/api/mos/` (images).
