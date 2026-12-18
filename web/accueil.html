@@ -1004,9 +1004,11 @@ function _displayProductions() {
         <div class="prod-mode">${modeIcon[p.validation_mode]||p.validation_mode||''}</div>
       </div>
       <div class="prod-actions">
-        ${p.statut !== 'en_cours'
-          ? `<button class="btn btn-sm" onclick="lancerPipeline('${p.id}','${p.client_id}','${p.validation_mode||'semi_automatique'}')">Lancer →</button>`
-          : '<span style="color:var(--gold);font-size:.8rem;">En cours...</span>'}
+        ${p.statut === 'en_cours'
+          ? '<span style="color:var(--gold);font-size:.8rem;">⏳ En cours...</span>'
+          : (p.statut === 'terminé' || p.statut === 'termine')
+          ? `<button class="btn btn-sm" style="background:rgba(0,180,100,.12);color:#0b4;" onclick="showLastResult('${p.id}')">Voir résultats</button>`
+          : `<button class="btn btn-sm" onclick="lancerPipeline('${p.id}','${p.client_id}','${p.validation_mode||'semi_automatique'}')">Lancer →</button>`}
       </div>
     </div>
   `).join('');
@@ -1015,13 +1017,66 @@ function _displayProductions() {
 async function lancerPipeline(projectId, clientId, validationMode) {
   if (!confirm('Lancer le pipeline MOS pour ce projet ?')) return;
   try {
-    await authPost('/workflow-runs', {
+    const run = await authPost('/workflow-runs', {
       project_id: projectId, client_id: clientId,
       validation_mode: validationMode, steps: [], outcome: 'en_cours'
     });
     await authFetch('/projects/' + projectId, { method: 'PUT', body: JSON.stringify({ statut: 'en_cours' }) });
     renderProductions();
+    if (run && run.run_id) {
+      showToast('Pipeline lancé — Claude génère votre stratégie...');
+      pollPipelineResult(run.run_id, projectId);
+    }
   } catch(e) { alert('Erreur: ' + e.message); }
+}
+
+function pollPipelineResult(runId, projectId) {
+  const tid = setInterval(async () => {
+    try {
+      const r = await authFetch('/workflow-runs/' + runId);
+      if (r.pipeline_status === 'completed') {
+        clearInterval(tid);
+        await authFetch('/projects/' + projectId, { method: 'PUT', body: JSON.stringify({ statut: 'termine' }) });
+        renderProductions();
+        showPipelineModal(r.result);
+      } else if (r.pipeline_status === 'error') {
+        clearInterval(tid);
+        await authFetch('/projects/' + projectId, { method: 'PUT', body: JSON.stringify({ statut: 'en_attente' }) });
+        renderProductions();
+        alert('Erreur pipeline:\n\n' + (r.result || 'Erreur inconnue'));
+      }
+    } catch(_) {}
+  }, 5000);
+  setTimeout(() => clearInterval(tid), 600000);
+}
+
+function showPipelineModal(text) {
+  const m = $('pipelineModal');
+  if (!m) return;
+  $('pipelineResultText').textContent = text || '';
+  m.style.display = 'flex';
+}
+
+async function showLastResult(projectId) {
+  try {
+    const runs = await authFetch('/workflow-runs?project_id=' + projectId);
+    const r = (runs.runs || [])[0];
+    if (r && r.result) showPipelineModal(r.result);
+    else alert('Aucun résultat disponible pour ce projet.');
+  } catch(e) { alert('Erreur: ' + e.message); }
+}
+
+function showToast(msg) {
+  let t = $('mosToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'mosToast';
+    t.style = 'position:fixed;bottom:24px;right:24px;background:#222;color:#fff;border:1px solid var(--gold);padding:12px 20px;border-radius:8px;z-index:9998;font-size:.85rem;max-width:320px;';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => { if (t) t.style.display = 'none'; }, 4000);
 }
 
 window.addEventListener('popstate', initRoute);
@@ -1035,5 +1090,19 @@ if ($('navLogoutBtn')) $('navLogoutBtn').onclick = doLogout;
 if ($('startChatBtn')) $('startChatBtn').onclick = () => { window.location.href = '/stratege'; };
 
 </script>
+
+<!-- Pipeline Results Modal -->
+<div id="pipelineModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;align-items:flex-start;justify-content:center;padding:30px 16px;overflow-y:auto;">
+  <div style="background:#111;border:1px solid var(--gold);border-radius:12px;max-width:820px;width:100%;padding:32px;position:relative;margin:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;">
+      <div>
+        <h2 style="color:var(--gold);margin:0;font-family:'Playfair Display',serif;">Résultats du Pipeline MOS</h2>
+        <p style="color:var(--text2);font-size:.8rem;margin:4px 0 0;">Généré par Claude · MOS v4.1-RC1</p>
+      </div>
+      <button onclick="$('pipelineModal').style.display='none'" style="background:none;border:1px solid var(--border);color:var(--text2);font-size:1.3rem;cursor:pointer;width:36px;height:36px;border-radius:6px;line-height:1;">×</button>
+    </div>
+    <pre id="pipelineResultText" style="color:#e8e8e8;font-family:'Inter',sans-serif;white-space:pre-wrap;line-height:1.75;font-size:.88rem;margin:0;"></pre>
+  </div>
+</div>
 </body>
 </html>
