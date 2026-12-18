@@ -226,63 +226,54 @@ Rédige le script complet pour la vidéo la plus stratégique :
 Réponds en français. Sois concret, actionnable, adapté au contexte réel du client.
 Pas de généralités — chaque recommandation doit être spécifique à ce client."""
 
-def _call_claude(prompt):
-    """Appel Anthropic via jeton d'abonnement Claude Code (Authorization: Bearer)."""
-    token = get_ai_cred('claude')
+def _call_openrouter(prompt, model):
+    """Appel via OpenRouter — supporte Claude + GPT-4o avec une seule clé API."""
+    token = get_ai_cred('openrouter') or os.environ.get('OPENROUTER_API_KEY')
     if not token:
-        raise ValueError("Jeton Claude non configuré. Allez dans Paramètres > Abonnements.")
+        raise ValueError(
+            "Clé OpenRouter non configurée.\n"
+            "Allez dans Paramètres > Abonnements et collez votre clé OpenRouter (provider: openrouter),\n"
+            "ou définissez la variable d'environnement OPENROUTER_API_KEY sur le VPS."
+        )
     payload = json.dumps({
-        "model": "claude-sonnet-4-5",
+        "model": model,
         "max_tokens": 8192,
         "messages": [{"role": "user", "content": prompt}]
     }).encode()
     req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
+        "https://openrouter.ai/api/v1/chat/completions",
         data=payload,
         headers={
             "Authorization": f"Bearer {token}",
-            "anthropic-version": "2023-06-01",
             "content-type": "application/json"
         },
         method="POST"
     )
     with urllib.request.urlopen(req, timeout=240) as resp:
         data = json.loads(resp.read())
-        return data['content'][0]['text'], 'claude'
+        return data['choices'][0]['message']['content']
+
+def _call_claude(prompt):
+    """Appel Claude Sonnet via OpenRouter."""
+    content = _call_openrouter(prompt, 'anthropic/claude-sonnet-4-6')
+    return content, 'claude'
 
 def _call_chatgpt(prompt):
-    """Appel OpenAI via jeton d'abonnement Codex CLI (Authorization: Bearer)."""
-    token = get_ai_cred('chatgpt')
-    if not token:
-        raise ValueError("Jeton ChatGPT non configuré. Allez dans Paramètres > Abonnements.")
-    payload = json.dumps({
-        "model": "gpt-4o",
-        "max_tokens": 8192,
-        "messages": [{"role": "user", "content": prompt}]
-    }).encode()
-    req = urllib.request.Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "content-type": "application/json"
-        },
-        method="POST"
-    )
-    with urllib.request.urlopen(req, timeout=240) as resp:
-        data = json.loads(resp.read())
-        return data['choices'][0]['message']['content'], 'chatgpt'
+    """Appel GPT-4o via OpenRouter."""
+    content = _call_openrouter(prompt, 'openai/gpt-4o')
+    return content, 'chatgpt'
 
 def run_pipeline(run_id, project_id):
     try:
-        claude_token  = get_ai_cred('claude')
-        chatgpt_token = get_ai_cred('chatgpt')
+        openrouter_key = get_ai_cred('openrouter') or os.environ.get('OPENROUTER_API_KEY')
+        claude_token   = openrouter_key or get_ai_cred('claude')
+        chatgpt_token  = openrouter_key or get_ai_cred('chatgpt')
 
         if not claude_token and not chatgpt_token:
             update_run(run_id, 'error',
-                '⚠️ Aucun abonnement IA configuré.\n\n'
-                'Allez dans Paramètres > Abonnements et collez votre jeton\n'
-                'Claude (via claude login) ou ChatGPT (via codex login).')
+                '⚠️ Aucun accès IA configuré.\n\n'
+                'Allez dans Paramètres > Abonnements et collez votre clé OpenRouter\n'
+                '(provider: openrouter), ou définissez OPENROUTER_API_KEY sur le VPS.')
             return
 
         con = sqlite3.connect(DB)
