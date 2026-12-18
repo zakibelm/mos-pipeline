@@ -514,16 +514,60 @@ button{cursor:pointer;}
     <div class="ai-cards">
       <div class="ai-card" id="claudeCard">
         <div class="ai-card-head"><div class="ai-status" id="claudeStatusDot"></div> Claude (Anthropic)</div>
-        <div style="font-size:.82rem;color:var(--text2);margin-bottom:10px;">Plan d'abonnement personnel</div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="font-size:.82rem;color:var(--text2);margin-bottom:10px;">Plan d'abonnement — <a href="https://console.anthropic.com/settings/keys" target="_blank" style="color:var(--gold);text-decoration:none;">console.anthropic.com</a></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="claudeStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
+          <button id="claudeConnectBtn" onclick="toggleAIForm('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter</button>
+          <button id="claudeDisconnectBtn" onclick="disconnectAI('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Déconnecter</button>
+        </div>
+        <div id="claudeForm" style="display:none;margin-top:12px;">
+          <form onsubmit="submitAIKey(event,'claude')">
+            <div style="margin-bottom:8px;">
+              <label style="font-size:.75rem;color:var(--text2);display:block;margin-bottom:4px;">Clé API</label>
+              <input id="claudeKeyInput" type="password" autocomplete="off" placeholder="sk-ant-…" required style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:.82rem;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:10px;">
+              <label style="font-size:.75rem;color:var(--text2);display:block;margin-bottom:4px;">Modèle</label>
+              <select id="claudeModelSel" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:.82rem;">
+                <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
+                <option value="claude-opus-4-5">claude-opus-4-5</option>
+                <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="submit" style="font-size:.78rem;padding:6px 16px;border-radius:6px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Enregistrer</button>
+              <button type="button" onclick="toggleAIForm('claude')" style="font-size:.78rem;padding:6px 16px;border-radius:6px;background:var(--bg3);color:var(--text2);border:1px solid var(--border);cursor:pointer;">Annuler</button>
+            </div>
+          </form>
         </div>
       </div>
       <div class="ai-card" id="openaiCard">
         <div class="ai-card-head"><div class="ai-status" id="openaiStatusDot"></div> ChatGPT (OpenAI)</div>
-        <div style="font-size:.82rem;color:var(--text2);margin-bottom:10px;">Plan d'abonnement personnel</div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="font-size:.82rem;color:var(--text2);margin-bottom:10px;">Plan d'abonnement — <a href="https://platform.openai.com/api-keys" target="_blank" style="color:var(--gold);text-decoration:none;">platform.openai.com</a></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="openaiStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
+          <button id="openaiConnectBtn" onclick="toggleAIForm('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter</button>
+          <button id="openaiDisconnectBtn" onclick="disconnectAI('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Déconnecter</button>
+        </div>
+        <div id="openaiForm" style="display:none;margin-top:12px;">
+          <form onsubmit="submitAIKey(event,'openai')">
+            <div style="margin-bottom:8px;">
+              <label style="font-size:.75rem;color:var(--text2);display:block;margin-bottom:4px;">Clé API</label>
+              <input id="openaiKeyInput" type="password" autocomplete="off" placeholder="sk-…" required style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:.82rem;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:10px;">
+              <label style="font-size:.75rem;color:var(--text2);display:block;margin-bottom:4px;">Modèle</label>
+              <select id="openaiModelSel" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:.82rem;">
+                <option value="gpt-4o">gpt-4o</option>
+                <option value="gpt-4o-mini">gpt-4o-mini</option>
+                <option value="gpt-4-turbo">gpt-4-turbo</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="submit" style="font-size:.78rem;padding:6px 16px;border-radius:6px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Enregistrer</button>
+              <button type="button" onclick="toggleAIForm('openai')" style="font-size:.78rem;padding:6px 16px;border-radius:6px;background:var(--bg3);color:var(--text2);border:1px solid var(--border);cursor:pointer;">Annuler</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
@@ -685,20 +729,63 @@ async function loadAIStatus() {
     const r = await authFetch('/api/mos/admin/ai-status');
     if (!r.ok) return;
     const d = await r.json();
-    ['claude','openai'].forEach(key => {
-      const active = key === 'claude' ? d.claude : d.chatgpt;
+    const map = { claude: { active: d.claude, model: d.claude_model }, openai: { active: d.chatgpt, model: d.chatgpt_model } };
+    Object.entries(map).forEach(([key, info]) => {
       const dot = $(key + 'StatusDot');
       const badge = $(key + 'StatusBadge');
       const card = $(key + 'Card');
-      if (dot) { dot.style.background = active ? 'var(--green)' : 'var(--red)'; }
+      const connectBtn = $(key + 'ConnectBtn');
+      const disconnectBtn = $(key + 'DisconnectBtn');
+      if (dot) { dot.style.background = info.active ? 'var(--green)' : 'var(--red)'; }
       if (badge) {
-        badge.style.background = active ? 'rgba(62,207,142,.12)' : 'rgba(248,113,113,.12)';
-        badge.style.color = active ? 'var(--green)' : 'var(--red)';
-        badge.textContent = active ? '● Actif' : '○ Non configuré';
+        badge.style.background = info.active ? 'rgba(62,207,142,.12)' : 'rgba(248,113,113,.12)';
+        badge.style.color = info.active ? 'var(--green)' : 'var(--red)';
+        badge.textContent = info.active ? ('● ' + (info.model || 'Actif')) : '○ Non configuré';
       }
-      if (card) { card.classList.toggle('connected', active); }
+      if (card) { card.classList.toggle('connected', info.active); }
+      if (connectBtn) { connectBtn.style.display = info.active ? 'none' : 'inline-block'; }
+      if (disconnectBtn) { disconnectBtn.style.display = info.active ? 'inline-block' : 'none'; }
     });
   } catch(_) {}
+}
+
+function toggleAIForm(domKey) {
+  const form = $(domKey + 'Form');
+  if (!form) return;
+  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+
+async function submitAIKey(e, domKey) {
+  e.preventDefault();
+  const provider = domKey === 'openai' ? 'chatgpt' : domKey;
+  const keyInput = $(domKey + 'KeyInput');
+  const modelSel = $(domKey + 'ModelSel');
+  if (!keyInput || !keyInput.value.trim()) return;
+  try {
+    const r = await authFetch('/api/mos/admin/ai-credentials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, api_key: keyInput.value.trim(), model: modelSel ? modelSel.value : '' })
+    });
+    if (r.ok) {
+      keyInput.value = '';
+      toggleAIForm(domKey);
+      await loadAIStatus();
+    } else {
+      const err = await r.json().catch(() => ({}));
+      alert('Erreur: ' + (err.error || r.status));
+    }
+  } catch(ex) { alert('Erreur réseau'); }
+}
+
+async function disconnectAI(domKey) {
+  const provider = domKey === 'openai' ? 'chatgpt' : domKey;
+  if (!confirm('Supprimer la clé ' + provider + ' ?')) return;
+  try {
+    const r = await authFetch('/api/mos/admin/ai-credentials/' + provider, { method: 'DELETE' });
+    if (r.ok) { await loadAIStatus(); }
+    else { alert('Erreur suppression'); }
+  } catch(ex) { alert('Erreur réseau'); }
 }
 
 async function loadTokens() {
