@@ -517,7 +517,7 @@ button{cursor:pointer;}
         <div class="ai-card-head"><div class="ai-status" id="claudeStatusDot"></div> Claude (Anthropic)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <span id="claudeStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
-          <button id="claudeConnectBtn" onclick="document.getElementById('claudeForm').style.display='block'" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter Claude</button>
+          <button id="claudeConnectBtn" onclick="document.getElementById('claudeForm').style.display='block'" style="display:inline-block;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter Claude</button>
           <button id="claudeDisconnectBtn" onclick="disconnectAI('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Retirer</button>
         </div>
         <div id="claudeForm" style="display:none;margin-top:12px;">
@@ -538,11 +538,11 @@ button{cursor:pointer;}
         <div class="ai-card-head"><div class="ai-status" id="openaiStatusDot"></div> ChatGPT (OpenAI)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <span id="openaiStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
-          <button id="openaiConnectBtn" onclick="document.getElementById('openaiForm').style.display='block'" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter ChatGPT</button>
+          <button id="openaiConnectBtn" onclick="document.getElementById('openaiForm').style.display='block'" style="display:inline-block;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter ChatGPT</button>
           <button id="openaiDisconnectBtn" onclick="disconnectAI('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Retirer</button>
         </div>
         <div id="openaiForm" style="display:none;margin-top:12px;">
-          <div style="font-size:.78rem;color:var(--text2);margin-bottom:10px;">Dans un terminal, exécute <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:var(--gold);">codex login</code>. Un lien s'ouvre dans le navigateur — autorise avec ton compte OpenAI. Le terminal affiche alors le jeton Bearer — copie-le ici.</div>
+          <div style="font-size:.78rem;color:var(--text2);margin-bottom:10px;">Dans les paramètres de ton compte OpenAI, crée un <strong>Codex Access Token</strong> (section <em>API Keys → Codex Access Tokens</em>). Copie le jeton généré et colle-le ici. Si cette option n'est pas disponible sur ton compte, lance <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:var(--gold);">codex login</code> directement sur le serveur VPS — les identifiants seront stockés localement.</div>
           <form onsubmit="submitAIKey(event,'openai')">
             <div style="margin-bottom:10px;">
               <label style="font-size:.75rem;color:var(--text2);display:block;margin-bottom:4px;">Coller le jeton</label>
