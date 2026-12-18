@@ -44,16 +44,16 @@ def verify_token(token):
         return None
 
 def get_ai_cred(provider):
-    """Lit la clé API et le modèle depuis ai_credentials. Retourne (api_key, model) ou (None, None)."""
+    """Lit le jeton d'abonnement depuis ai_credentials. Retourne le token (str) ou None."""
     try:
         con = sqlite3.connect(DB)
         row = con.execute(
-            "SELECT api_key, model FROM ai_credentials WHERE provider=?", (provider,)
+            "SELECT token FROM ai_credentials WHERE provider=?", (provider,)
         ).fetchone()
         con.close()
-        return (row[0], row[1]) if row else (None, None)
+        return row[0] if row else None
     except Exception:
-        return (None, None)
+        return None
 
 def init_db():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
@@ -154,12 +154,11 @@ def init_db():
         created_at INTEGER DEFAULT (strftime('%s','now')),
         expires_at INTEGER
     )""")
-    # Credentials IA — saisies via la page Paramètres, jamais via override.conf
+    # Jetons d'abonnement IA — saisis via la page Paramètres > Abonnements
     con.execute("""CREATE TABLE IF NOT EXISTS ai_credentials (
         id INTEGER PRIMARY KEY,
         provider TEXT UNIQUE NOT NULL,
-        api_key TEXT NOT NULL,
-        model TEXT NOT NULL,
+        token TEXT NOT NULL,
         updated_at INTEGER DEFAULT (strftime('%s','now'))
     )""")
     con.commit()
@@ -228,14 +227,12 @@ Réponds en français. Sois concret, actionnable, adapté au contexte réel du c
 Pas de généralités — chaque recommandation doit être spécifique à ce client."""
 
 def _call_claude(prompt):
-    """Appel API Anthropic — clé lue depuis la table ai_credentials."""
-    api_key, model = get_ai_cred('claude')
-    if not api_key:
-        raise ValueError("Clé Claude non configurée. Allez dans Paramètres > Connexions IA.")
-    if not model:
-        model = "claude-sonnet-4-5"
+    """Appel Anthropic via jeton d'abonnement Claude Code (Authorization: Bearer)."""
+    token = get_ai_cred('claude')
+    if not token:
+        raise ValueError("Jeton Claude non configuré. Allez dans Paramètres > Abonnements.")
     payload = json.dumps({
-        "model": model,
+        "model": "claude-sonnet-4-5",
         "max_tokens": 8192,
         "messages": [{"role": "user", "content": prompt}]
     }).encode()
@@ -243,7 +240,7 @@ def _call_claude(prompt):
         "https://api.anthropic.com/v1/messages",
         data=payload,
         headers={
-            "x-api-key": api_key,
+            "Authorization": f"Bearer {token}",
             "anthropic-version": "2023-06-01",
             "content-type": "application/json"
         },
@@ -254,14 +251,12 @@ def _call_claude(prompt):
         return data['content'][0]['text'], 'claude'
 
 def _call_chatgpt(prompt):
-    """Appel API OpenAI — clé lue depuis la table ai_credentials."""
-    api_key, model = get_ai_cred('chatgpt')
-    if not api_key:
-        raise ValueError("Clé ChatGPT non configurée. Allez dans Paramètres > Connexions IA.")
-    if not model:
-        model = "gpt-4o"
+    """Appel OpenAI via jeton d'abonnement Codex CLI (Authorization: Bearer)."""
+    token = get_ai_cred('chatgpt')
+    if not token:
+        raise ValueError("Jeton ChatGPT non configuré. Allez dans Paramètres > Abonnements.")
     payload = json.dumps({
-        "model": model,
+        "model": "gpt-4o",
         "max_tokens": 8192,
         "messages": [{"role": "user", "content": prompt}]
     }).encode()
@@ -269,7 +264,7 @@ def _call_chatgpt(prompt):
         "https://api.openai.com/v1/chat/completions",
         data=payload,
         headers={
-            "Authorization": f"Bearer {api_key}",
+            "Authorization": f"Bearer {token}",
             "content-type": "application/json"
         },
         method="POST"
@@ -280,15 +275,14 @@ def _call_chatgpt(prompt):
 
 def run_pipeline(run_id, project_id):
     try:
-        claude_key, _  = get_ai_cred('claude')
-        chatgpt_key, _ = get_ai_cred('chatgpt')
+        claude_token  = get_ai_cred('claude')
+        chatgpt_token = get_ai_cred('chatgpt')
 
-        if not claude_key and not chatgpt_key:
+        if not claude_token and not chatgpt_token:
             update_run(run_id, 'error',
-                '⚠️ Aucun modèle IA configuré.\n\n'
-                'Allez dans Paramètres > Connexions IA et cliquez sur "Connecter"\n'
-                'pour ajouter votre clé Claude (console.anthropic.com) ou\n'
-                'ChatGPT (platform.openai.com/api-keys).')
+                '⚠️ Aucun abonnement IA configuré.\n\n'
+                'Allez dans Paramètres > Abonnements et collez votre jeton\n'
+                'Claude (via claude login) ou ChatGPT (via codex login).')
             return
 
         con = sqlite3.connect(DB)
@@ -315,13 +309,13 @@ def run_pipeline(run_id, project_id):
         provider = None
         last_error = None
 
-        if claude_key:
+        if claude_token:
             try:
                 content, provider = _call_claude(prompt)
             except Exception as e:
                 last_error = f'Claude: {type(e).__name__}: {e}'
 
-        if content is None and chatgpt_key:
+        if content is None and chatgpt_token:
             try:
                 content, provider = _call_chatgpt(prompt)
             except Exception as e:
@@ -527,29 +521,26 @@ class Handler(BaseHTTPRequestHandler):
             con.close()
             self.send_json(201, result); return
 
-        # --- ADMIN: enregistrer / mettre à jour une clé IA ---
+        # --- ADMIN: enregistrer / mettre à jour un jeton d'abonnement IA ---
         if path == '/api/mos/admin/ai-credentials':
             email = self.auth_header()
             if not email:
                 self.send_json(401, {"error": "Non autorisé"}); return
             data = self.read_body()
             provider = (data.get('provider') or '').strip()
-            api_key  = (data.get('api_key')  or '').strip()
-            model    = (data.get('model')    or '').strip()
+            token    = (data.get('token')    or '').strip()
             if provider not in ('claude', 'chatgpt'):
                 self.send_json(400, {"error": "provider invalide — valeurs : claude | chatgpt"}); return
-            if not api_key:
-                self.send_json(400, {"error": "api_key requis"}); return
-            if not model:
-                model = 'claude-sonnet-4-5' if provider == 'claude' else 'gpt-4o'
+            if not token:
+                self.send_json(400, {"error": "token requis"}); return
             con = sqlite3.connect(DB)
             con.execute(
-                "INSERT OR REPLACE INTO ai_credentials (provider, api_key, model, updated_at) VALUES (?,?,?,?)",
-                (provider, api_key, model, int(time.time()))
+                "INSERT OR REPLACE INTO ai_credentials (provider, token, updated_at) VALUES (?,?,?)",
+                (provider, token, int(time.time()))
             )
             con.commit()
             con.close()
-            self.send_json(200, {"ok": True, "provider": provider, "model": model}); return
+            self.send_json(200, {"ok": True, "provider": provider}); return
 
         self.send_json(404, {"error": "Route non trouvée"})
 
@@ -716,18 +707,16 @@ class Handler(BaseHTTPRequestHandler):
             con.close()
             self.send_json(200, rows); return
 
-        # --- ADMIN: statut IA — lit depuis ai_credentials, ne retourne PAS les clés ---
+        # --- ADMIN: statut abonnements IA — ne retourne JAMAIS le token ---
         if path == '/api/mos/admin/ai-status':
             email = self.auth_header()
             if not email:
                 self.send_json(401, {"error": "Non autorisé"}); return
-            claude_key,  claude_model  = get_ai_cred('claude')
-            chatgpt_key, chatgpt_model = get_ai_cred('chatgpt')
+            claude_token  = get_ai_cred('claude')
+            chatgpt_token = get_ai_cred('chatgpt')
             self.send_json(200, {
-                "claude":        bool(claude_key),
-                "chatgpt":       bool(chatgpt_key),
-                "claude_model":  claude_model,
-                "chatgpt_model": chatgpt_model
+                "claude":  bool(claude_token),
+                "chatgpt": bool(chatgpt_token)
             }); return
 
         # --- ADMIN: lister les jetons MOS ---
