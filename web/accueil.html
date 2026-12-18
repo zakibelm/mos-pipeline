@@ -512,23 +512,50 @@ button{cursor:pointer;}
   <div class="settings-block">
     <div class="settings-block-title">Connexions IA</div>
     <div class="ai-cards">
-      <div class="ai-card connected" id="claudeCard">
-        <div class="ai-card-head"><div class="ai-status on" id="claudeStatus"></div> Claude (Anthropic)</div>
+      <div class="ai-card" id="claudeCard">
+        <div class="ai-card-head"><div class="ai-status" id="claudeStatusDot"></div> Claude (Anthropic)</div>
         <div style="font-size:.82rem;color:var(--text2);margin-bottom:10px;">Plan d'abonnement personnel</div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:.75rem;background:rgba(62,207,142,.12);color:var(--green);border-radius:20px;padding:3px 10px;font-weight:600;">● Actif</span>
-          <span style="font-size:.75rem;color:var(--text2);">claude.ai</span>
+          <span id="claudeStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
         </div>
       </div>
-      <div class="ai-card connected" id="openaiCard">
-        <div class="ai-card-head"><div class="ai-status on" id="openaiStatus"></div> ChatGPT (OpenAI)</div>
+      <div class="ai-card" id="openaiCard">
+        <div class="ai-card-head"><div class="ai-status" id="openaiStatusDot"></div> ChatGPT (OpenAI)</div>
         <div style="font-size:.82rem;color:var(--text2);margin-bottom:10px;">Plan d'abonnement personnel</div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:.75rem;background:rgba(62,207,142,.12);color:var(--green);border-radius:20px;padding:3px 10px;font-weight:600;">● Actif</span>
-          <span style="font-size:.75rem;color:var(--text2);">chatgpt.com</span>
+          <span id="openaiStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
         </div>
       </div>
     </div>
+  </div>
+
+  <div class="settings-block">
+    <div class="settings-block-title">Jetons MOS clients</div>
+    <div id="tokenTableWrap" style="margin-bottom:16px;overflow-x:auto;"></div>
+    <form id="newTokenForm" onsubmit="createToken(event)" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+      <div class="fg" style="min-width:200px;flex:2">
+        <label style="font-size:.78rem;color:var(--text2);display:block;margin-bottom:4px;">Email client *</label>
+        <input id="tkEmail" type="email" required placeholder="client@example.com" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:.85rem;">
+      </div>
+      <div class="fg" style="min-width:140px;flex:1">
+        <label style="font-size:.78rem;color:var(--text2);display:block;margin-bottom:4px;">Étiquette</label>
+        <input id="tkLabel" placeholder="ex. Starter" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:.85rem;">
+      </div>
+      <div class="fg" style="min-width:100px;flex:1">
+        <label style="font-size:.78rem;color:var(--text2);display:block;margin-bottom:4px;">Plan</label>
+        <select id="tkPlan" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 10px;color:var(--text);font-size:.85rem;">
+          <option value="standard">Standard</option>
+          <option value="pro">Pro</option>
+          <option value="enterprise">Enterprise</option>
+        </select>
+      </div>
+      <div class="fg" style="min-width:80px;flex:1">
+        <label style="font-size:.78rem;color:var(--text2);display:block;margin-bottom:4px;">Quota runs</label>
+        <input id="tkQuota" type="number" min="1" value="10" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:.85rem;">
+      </div>
+      <button type="submit" class="btn" style="white-space:nowrap;padding:9px 18px;">＋ Créer jeton</button>
+    </form>
+    <div class="settings-save-hint" id="tokenHint"></div>
   </div>
 
   <div class="settings-block">
@@ -653,8 +680,90 @@ function renderEquipe() {
 }
 
 // ── Paramètres page ──────────────────────────────────────────────────
+async function loadAIStatus() {
+  try {
+    const r = await authFetch('/api/mos/admin/ai-status');
+    if (!r.ok) return;
+    const d = await r.json();
+    ['claude','openai'].forEach(key => {
+      const active = key === 'claude' ? d.claude : d.chatgpt;
+      const dot = $(key + 'StatusDot');
+      const badge = $(key + 'StatusBadge');
+      const card = $(key + 'Card');
+      if (dot) { dot.style.background = active ? 'var(--green)' : 'var(--red)'; }
+      if (badge) {
+        badge.style.background = active ? 'rgba(62,207,142,.12)' : 'rgba(248,113,113,.12)';
+        badge.style.color = active ? 'var(--green)' : 'var(--red)';
+        badge.textContent = active ? '● Actif' : '○ Non configuré';
+      }
+      if (card) { card.classList.toggle('connected', active); }
+    });
+  } catch(_) {}
+}
+
+async function loadTokens() {
+  const wrap = $('tokenTableWrap'); if (!wrap) return;
+  try {
+    const r = await authFetch('/api/mos/admin/tokens');
+    if (!r.ok) { wrap.innerHTML = '<p style="color:var(--text2);font-size:.82rem">Erreur chargement jetons.</p>'; return; }
+    const d = await r.json();
+    if (!d.tokens || !d.tokens.length) {
+      wrap.innerHTML = '<p style="color:var(--text2);font-size:.82rem">Aucun jeton créé.</p>'; return;
+    }
+    wrap.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:.82rem;">
+      <thead><tr style="color:var(--text2);border-bottom:1px solid var(--border2);">
+        <th style="text-align:left;padding:6px 8px;">Email client</th>
+        <th style="text-align:left;padding:6px 8px;">Étiquette</th>
+        <th style="text-align:left;padding:6px 8px;">Plan</th>
+        <th style="text-align:center;padding:6px 8px;">Runs</th>
+        <th style="text-align:center;padding:6px 8px;">Statut</th>
+        <th style="padding:6px 8px;"></th>
+      </tr></thead>
+      <tbody>${d.tokens.map(t => `<tr style="border-bottom:1px solid var(--border2);">
+        <td style="padding:6px 8px;">${esc(t.client_email)}</td>
+        <td style="padding:6px 8px;color:var(--text2);">${esc(t.label||'')}</td>
+        <td style="padding:6px 8px;">${esc(t.plan||'standard')}</td>
+        <td style="padding:6px 8px;text-align:center;">${t.used_runs||0}/${t.quota_runs||10}</td>
+        <td style="padding:6px 8px;text-align:center;">
+          ${t.actif ? '<span style="color:var(--green);font-size:.75rem;">● Actif</span>' : '<span style="color:var(--red);font-size:.75rem;">○ Révoqué</span>'}
+        </td>
+        <td style="padding:6px 8px;text-align:right;">
+          ${t.actif ? `<button onclick="revokeToken('${esc(t.id)}')" style="font-size:.72rem;background:transparent;border:1px solid var(--border);color:var(--text2);border-radius:4px;padding:3px 8px;cursor:pointer;">Révoquer</button>` : ''}
+        </td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  } catch(_) { wrap.innerHTML = '<p style="color:var(--text2);font-size:.82rem">Erreur chargement jetons.</p>'; }
+}
+
+async function createToken(e) {
+  e.preventDefault();
+  const hint = $('tokenHint');
+  const body = {
+    client_email: $('tkEmail').value.trim(),
+    label: $('tkLabel').value.trim(),
+    plan: $('tkPlan').value,
+    quota_runs: parseInt($('tkQuota').value) || 10
+  };
+  try {
+    const r = await authFetch('/api/mos/admin/tokens', { method:'POST', body: JSON.stringify(body) });
+    if (!r.ok) { const d = await r.json(); flashHint('tokenHint', d.error || 'Erreur'); return; }
+    $('tkEmail').value = ''; $('tkLabel').value = '';
+    flashHint('tokenHint', 'Jeton créé ✓');
+    loadTokens();
+  } catch(_) { flashHint('tokenHint', 'Erreur réseau'); }
+}
+
+async function revokeToken(id) {
+  if (!confirm('Révoquer ce jeton ?')) return;
+  try {
+    await authFetch('/api/mos/admin/tokens/' + id, { method: 'DELETE' });
+    loadTokens();
+  } catch(_) {}
+}
+
 function renderParametres() {
-  // Connexions IA gérées via plan d'abonnement — statut toujours actif
+  loadAIStatus();
+  loadTokens();
   const table = $('agentConfigTable'); if (!table) return;
   table.innerHTML = '';
   getAgents().forEach(ag => {
