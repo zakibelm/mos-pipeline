@@ -517,7 +517,7 @@ button{cursor:pointer;}
         <div class="ai-card-head"><div class="ai-status" id="claudeStatusDot"></div> Claude (Anthropic)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <span id="claudeStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
-          <button id="claudeConnectBtn" onclick="toggleAIForm('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Créer un jeton Claude</button>
+          <button id="claudeConnectBtn" onclick="window.open('https://console.anthropic.com','_blank');toggleAIForm('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Créer un jeton Claude</button>
           <button id="claudeDisconnectBtn" onclick="disconnectAI('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Retirer</button>
         </div>
         <div id="claudeForm" style="display:none;margin-top:12px;">
@@ -538,7 +538,7 @@ button{cursor:pointer;}
         <div class="ai-card-head"><div class="ai-status" id="openaiStatusDot"></div> ChatGPT (OpenAI)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <span id="openaiStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
-          <button id="openaiConnectBtn" onclick="toggleAIForm('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Créer un jeton ChatGPT</button>
+          <button id="openaiConnectBtn" onclick="window.open('https://platform.openai.com','_blank');toggleAIForm('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Créer un jeton ChatGPT</button>
           <button id="openaiDisconnectBtn" onclick="disconnectAI('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Retirer</button>
         </div>
         <div id="openaiForm" style="display:none;margin-top:12px;">
