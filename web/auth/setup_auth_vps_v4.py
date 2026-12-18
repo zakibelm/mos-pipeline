@@ -808,11 +808,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "Route non trouvée"})
 
 init_db()
-claude_key, claude_model   = get_ai_cred('claude')
-chatgpt_key, chatgpt_model = get_ai_cred('chatgpt')
+claude_token  = get_ai_cred('claude')
+chatgpt_token = get_ai_cred('chatgpt')
 print("MOS Auth+Pipeline Service v4 starting on port 5679...")
-print(f"Claude  : {'✓ ' + claude_model  if claude_key  else '— non configuré (Paramètres > Connexions IA)'}")
-print(f"ChatGPT : {'✓ ' + chatgpt_model if chatgpt_key else '— non configuré (Paramètres > Connexions IA)'}")
+print(f"Claude  : {'✓ configuré' if claude_token  else '— non configuré (Paramètres > Abonnements)'}")
+print(f"ChatGPT : {'✓ configuré' if chatgpt_token else '— non configuré (Paramètres > Abonnements)'}")
 ReusableHTTPServer(('127.0.0.1', 5679), Handler).serve_forever()
 ''')
 
