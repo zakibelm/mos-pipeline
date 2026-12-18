@@ -726,9 +726,7 @@ function renderEquipe() {
 // ── Paramètres page ──────────────────────────────────────────────────
 async function loadAIStatus() {
   try {
-    const r = await authFetch('/admin/ai-status');
-    if (!r.ok) return;
-    const d = await r.json();
+    const d = await authFetch('/admin/ai-status');
     const map = { claude: { active: d.claude, model: d.claude_model }, openai: { active: d.chatgpt, model: d.chatgpt_model } };
     Object.entries(map).forEach(([key, info]) => {
       const dot = $(key + 'StatusDot');
@@ -762,19 +760,14 @@ async function submitAIKey(e, domKey) {
   const modelSel = $(domKey + 'ModelSel');
   if (!keyInput || !keyInput.value.trim()) return;
   try {
-    const r = await authFetch('/admin/ai-credentials', {
+    await authFetch('/admin/ai-credentials', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider, api_key: keyInput.value.trim(), model: modelSel ? modelSel.value : '' })
     });
-    if (r.ok) {
-      keyInput.value = '';
-      toggleAIForm(domKey);
-      await loadAIStatus();
-    } else {
-      const err = await r.json().catch(() => ({}));
-      alert('Erreur: ' + (err.error || r.status));
-    }
+    keyInput.value = '';
+    toggleAIForm(domKey);
+    await loadAIStatus();
   } catch(ex) { alert('Erreur réseau'); }
 }
 
@@ -782,18 +775,15 @@ async function disconnectAI(domKey) {
   const provider = domKey === 'openai' ? 'chatgpt' : domKey;
   if (!confirm('Supprimer la clé ' + provider + ' ?')) return;
   try {
-    const r = await authFetch('/admin/ai-credentials/' + provider, { method: 'DELETE' });
-    if (r.ok) { await loadAIStatus(); }
-    else { alert('Erreur suppression'); }
+    await authFetch('/admin/ai-credentials/' + provider, { method: 'DELETE' });
+    await loadAIStatus();
   } catch(ex) { alert('Erreur réseau'); }
 }
 
 async function loadTokens() {
   const wrap = $('tokenTableWrap'); if (!wrap) return;
   try {
-    const r = await authFetch('/admin/tokens');
-    if (!r.ok) { wrap.innerHTML = '<p style="color:var(--text2);font-size:.82rem">Erreur chargement jetons.</p>'; return; }
-    const d = await r.json();
+    const d = await authFetch('/admin/tokens');
     if (!d.tokens || !d.tokens.length) {
       wrap.innerHTML = '<p style="color:var(--text2);font-size:.82rem">Aucun jeton créé.</p>'; return;
     }
@@ -832,8 +822,7 @@ async function createToken(e) {
     quota_runs: parseInt($('tkQuota').value) || 10
   };
   try {
-    const r = await authFetch('/admin/tokens', { method:'POST', body: JSON.stringify(body) });
-    if (!r.ok) { const d = await r.json(); flashHint('tokenHint', d.error || 'Erreur'); return; }
+    await authFetch('/admin/tokens', { method:'POST', body: JSON.stringify(body) });
     $('tkEmail').value = ''; $('tkLabel').value = '';
     flashHint('tokenHint', 'Jeton créé ✓');
     loadTokens();
