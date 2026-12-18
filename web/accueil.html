@@ -517,11 +517,11 @@ button{cursor:pointer;}
         <div class="ai-card-head"><div class="ai-status" id="claudeStatusDot"></div> Claude (Anthropic)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <span id="claudeStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
-          <button id="claudeConnectBtn" onclick="window.open('https://console.anthropic.com','_blank');toggleAIForm('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Créer un jeton Claude</button>
+          <button id="claudeConnectBtn" onclick="toggleAIForm('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter Claude</button>
           <button id="claudeDisconnectBtn" onclick="disconnectAI('claude')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Retirer</button>
         </div>
         <div id="claudeForm" style="display:none;margin-top:12px;">
-          <div style="font-size:.78rem;color:var(--text2);margin-bottom:10px;">Exécute <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:var(--gold);">claude login</code> dans un terminal, puis copie le jeton généré.</div>
+          <div style="font-size:.78rem;color:var(--text2);margin-bottom:10px;">Dans un terminal, exécute <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:var(--gold);">claude setup-token</code>. Le navigateur s'ouvre — autorise avec ton compte Max. Le terminal affiche alors une fois un jeton commençant par <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:var(--gold);">sk-ant-oat</code> — copie-le ici.</div>
           <form onsubmit="submitAIKey(event,'claude')">
             <div style="margin-bottom:10px;">
               <label style="font-size:.75rem;color:var(--text2);display:block;margin-bottom:4px;">Coller le jeton</label>
@@ -538,11 +538,11 @@ button{cursor:pointer;}
         <div class="ai-card-head"><div class="ai-status" id="openaiStatusDot"></div> ChatGPT (OpenAI)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <span id="openaiStatusBadge" style="font-size:.75rem;border-radius:20px;padding:3px 10px;font-weight:600;">…</span>
-          <button id="openaiConnectBtn" onclick="window.open('https://platform.openai.com','_blank');toggleAIForm('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Créer un jeton ChatGPT</button>
+          <button id="openaiConnectBtn" onclick="toggleAIForm('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:var(--gold);color:#000;border:none;cursor:pointer;font-weight:600;">Connecter ChatGPT</button>
           <button id="openaiDisconnectBtn" onclick="disconnectAI('openai')" style="display:none;font-size:.75rem;padding:4px 12px;border-radius:20px;background:rgba(248,113,113,.15);color:var(--red);border:1px solid rgba(248,113,113,.3);cursor:pointer;font-weight:600;">Retirer</button>
         </div>
         <div id="openaiForm" style="display:none;margin-top:12px;">
-          <div style="font-size:.78rem;color:var(--text2);margin-bottom:10px;">Exécute <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:var(--gold);">codex login</code> dans un terminal, puis copie le jeton généré.</div>
+          <div style="font-size:.78rem;color:var(--text2);margin-bottom:10px;">Dans un terminal, exécute <code style="background:var(--bg3);padding:2px 6px;border-radius:4px;color:var(--gold);">codex login</code>. Un lien s'ouvre dans le navigateur — autorise avec ton compte OpenAI. Le terminal affiche alors le jeton Bearer — copie-le ici.</div>
           <form onsubmit="submitAIKey(event,'openai')">
             <div style="margin-bottom:10px;">
               <label style="font-size:.75rem;color:var(--text2);display:block;margin-bottom:4px;">Coller le jeton</label>
