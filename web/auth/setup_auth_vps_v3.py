@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # VPS setup script v3 — run via: python3 setup_auth_vps_v3.py
-# Adds real Anthropic API pipeline integration to MOS auth service
-# Requires: ANTHROPIC_API_KEY env var set in systemd service
+# Pipeline IA via plan d'abonnement : Claude (Anthropic) + ChatGPT (OpenAI)
+# Les clés sont configurées CÔTÉ ADMIN dans override.conf — jamais exposées aux clients.
+# Les clients accèdent via des jetons MOS (plan d'abonnement).
 import os, sqlite3, subprocess
 
 A = '/opt/mos-pipeline/auth'
@@ -10,15 +11,20 @@ os.makedirs(A, exist_ok=True)
 os.makedirs(D, exist_ok=True)
 
 open(A + '/auth_service.py', 'w').write(r'''#!/usr/bin/env python3
-"""MOS Auth + Dossier + Pipeline Service - SQLite backend, port 5679"""
-import sqlite3, hashlib, json, os, time, re, uuid, base64, threading
+"""MOS Auth + Dossier + Pipeline Service - SQLite backend, port 5679
+Plan d'abonnement : Claude + ChatGPT via clés admin. Clients = jetons MOS."""
+import sqlite3, hashlib, json, os, time, re, uuid, base64, threading, secrets
 import urllib.request, urllib.error
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 DB = "/opt/mos-pipeline/data/users.db"
 SECRET = os.environ.get("MOS_JWT_SECRET", "mos_jwt_secret_test_2024")
+
+# --- Plan d'abonnement : clés admin uniquement, jamais exposées aux clients ---
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+ANTHROPIC_MODEL   = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+OPENAI_API_KEY    = os.environ.get("OPENAI_API_KEY", "")
+OPENAI_MODEL      = os.environ.get("OPENAI_MODEL", "gpt-4o")
 
 def hash_pw(pw):
     return hashlib.sha256((pw + "mos_salt_2024").encode()).hexdigest()
@@ -130,6 +136,18 @@ def init_db():
         created_at INTEGER DEFAULT (strftime('%s','now')),
         validated_at INTEGER
     )""")
+    # Jetons d'abonnement MOS — accordés par l'admin aux clients
+    con.execute("""CREATE TABLE IF NOT EXISTS mos_tokens (
+        id TEXT PRIMARY KEY,
+        client_email TEXT NOT NULL,
+        label TEXT,
+        plan TEXT DEFAULT 'standard',
+        quota_runs INTEGER DEFAULT 10,
+        used_runs INTEGER DEFAULT 0,
+        actif INTEGER DEFAULT 1,
+        created_at INTEGER DEFAULT (strftime('%s','now')),
+        expires_at INTEGER
+    )""")
     con.commit()
     con.close()
 
@@ -195,18 +213,63 @@ Rédige le script complet pour la vidéo la plus stratégique :
 Réponds en français. Sois concret, actionnable, adapté au contexte réel du client.
 Pas de généralités — chaque recommandation doit être spécifique à ce client."""
 
+def _call_claude(prompt):
+    """Appel API Anthropic (plan d'abonnement Claude)."""
+    payload = json.dumps({
+        "model": ANTHROPIC_MODEL,
+        "max_tokens": 8192,
+        "messages": [{"role": "user", "content": prompt}]
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.anthropic.com/v1/messages",
+        data=payload,
+        headers={
+            "x-api-key": ANTHROPIC_API_KEY,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json"
+        },
+        method="POST"
+    )
+    with urllib.request.urlopen(req, timeout=240) as resp:
+        data = json.loads(resp.read())
+        return data['content'][0]['text'], 'claude'
+
+def _call_chatgpt(prompt):
+    """Appel API OpenAI (plan d'abonnement ChatGPT)."""
+    payload = json.dumps({
+        "model": OPENAI_MODEL,
+        "max_tokens": 8192,
+        "messages": [{"role": "user", "content": prompt}]
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.openai.com/v1/chat/completions",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {OPENAI_API_KEY}",
+            "content-type": "application/json"
+        },
+        method="POST"
+    )
+    with urllib.request.urlopen(req, timeout=240) as resp:
+        data = json.loads(resp.read())
+        return data['choices'][0]['message']['content'], 'chatgpt'
+
 def run_pipeline(run_id, project_id):
     try:
-        if not ANTHROPIC_API_KEY:
+        if not ANTHROPIC_API_KEY and not OPENAI_API_KEY:
             update_run(run_id, 'error',
-                '⚠️ ANTHROPIC_API_KEY non configurée.\n\n'
-                'Sur le VPS, ajoutez-la au service systemd :\n'
-                '  sudo systemctl edit mos-auth --force\n'
-                'Puis ajoutez :\n'
-                '  [Service]\n'
-                '  Environment="ANTHROPIC_API_KEY=sk-ant-..."\n'
-                '  Environment="ANTHROPIC_MODEL=claude-sonnet-4-5"\n'
-                'Puis : sudo systemctl daemon-reload && sudo systemctl restart mos-auth')
+                '⚠️ Aucun plan d\'abonnement IA configuré.\n\n'
+                'Configurez au moins une clé dans override.conf :\n'
+                '  sudo mkdir -p /etc/systemd/system/mos-auth.service.d\n'
+                '  sudo tee /etc/systemd/system/mos-auth.service.d/override.conf <<EOF\n'
+                '[Service]\n'
+                'Environment="ANTHROPIC_API_KEY=sk-ant-..."\n'
+                'Environment="ANTHROPIC_MODEL=claude-sonnet-4-5"\n'
+                '# Ou pour ChatGPT :\n'
+                '# Environment="OPENAI_API_KEY=sk-..."\n'
+                '# Environment="OPENAI_MODEL=gpt-4o"\n'
+                'EOF\n'
+                '  sudo systemctl daemon-reload && sudo systemctl restart mos-auth')
             return
 
         con = sqlite3.connect(DB)
@@ -229,45 +292,42 @@ def run_pipeline(run_id, project_id):
         prompt = build_prompt(p)
         t0 = time.time()
 
-        payload = json.dumps({
-            "model": ANTHROPIC_MODEL,
-            "max_tokens": 8192,
-            "messages": [{"role": "user", "content": prompt}]
-        }).encode()
+        # Essaie Claude d'abord (plan Anthropic), puis ChatGPT (plan OpenAI)
+        content = None
+        provider = None
+        last_error = None
 
-        req = urllib.request.Request(
-            "https://api.anthropic.com/v1/messages",
-            data=payload,
-            headers={
-                "x-api-key": ANTHROPIC_API_KEY,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json"
-            },
-            method="POST"
+        if ANTHROPIC_API_KEY:
+            try:
+                content, provider = _call_claude(prompt)
+            except Exception as e:
+                last_error = f'Claude: {type(e).__name__}: {e}'
+
+        if content is None and OPENAI_API_KEY:
+            try:
+                content, provider = _call_chatgpt(prompt)
+            except Exception as e:
+                last_error = (last_error or '') + f'\nChatGPT: {type(e).__name__}: {e}'
+
+        if content is None:
+            update_run(run_id, 'error', f'Pipeline IA échoué.\n{last_error}')
+            return
+
+        duration = int((time.time() - t0) / 60)
+        result_text = f'[{provider.upper()}]\n\n{content}'
+
+        con = sqlite3.connect(DB)
+        con.execute(
+            "UPDATE workflow_runs SET pipeline_status='completed', result=?, duration_minutes=?, outcome='completed' WHERE id=?",
+            (result_text, duration, run_id)
         )
+        con.execute(
+            "UPDATE projects SET statut='termine', updated_at=? WHERE id=?",
+            (int(time.time()), project_id)
+        )
+        con.commit()
+        con.close()
 
-        with urllib.request.urlopen(req, timeout=240) as resp:
-            data = json.loads(resp.read())
-            content = data['content'][0]['text']
-            duration = int((time.time() - t0) / 60)
-
-            con = sqlite3.connect(DB)
-            con.execute(
-                "UPDATE workflow_runs SET pipeline_status='completed', result=?, duration_minutes=?, outcome='completed' WHERE id=?",
-                (content, duration, run_id)
-            )
-            con.execute(
-                "UPDATE projects SET statut='termine', updated_at=? WHERE id=?",
-                (int(time.time()), project_id)
-            )
-            con.commit()
-            con.close()
-
-    except urllib.error.HTTPError as e:
-        body = e.read().decode()[:500]
-        update_run(run_id, 'error', f'Erreur API Anthropic {e.code}:\n{body}')
-    except urllib.error.URLError as e:
-        update_run(run_id, 'error', f'Réseau inaccessible: {e.reason}\nVérifiez que le VPS peut joindre api.anthropic.com.')
     except Exception as e:
         update_run(run_id, 'error', f'Erreur pipeline: {type(e).__name__}: {e}')
 
@@ -427,6 +487,44 @@ class Handler(BaseHTTPRequestHandler):
             con.close()
             self.send_json(201, {"ok": True}); return
 
+        # --- ADMIN: créer un jeton MOS pour un client ---
+        if path == '/api/mos/admin/tokens':
+            email = self.auth_header()
+            if not email:
+                self.send_json(401, {"error": "Non autorisé"}); return
+            data = self.read_body()
+            if not data.get('client_email'):
+                self.send_json(400, {"error": "client_email requis"}); return
+            tid = secrets.token_hex(16)
+            expires_days = data.get('expires_days')
+            expires_at = int(time.time()) + expires_days * 86400 if expires_days else None
+            con = sqlite3.connect(DB)
+            con.execute(
+                "INSERT INTO mos_tokens (id, client_email, label, plan, quota_runs, expires_at) VALUES (?,?,?,?,?,?)",
+                (tid, data['client_email'], data.get('label', ''),
+                 data.get('plan', 'standard'), data.get('quota_runs', 10), expires_at)
+            )
+            con.commit()
+            cur = con.cursor(); cur.execute("SELECT * FROM mos_tokens WHERE id=?", (tid,))
+            result = row_to_dict(cur, cur.fetchone())
+            con.close()
+            self.send_json(201, result); return
+
+        self.send_json(404, {"error": "Route non trouvée"})
+
+    def do_DELETE(self):
+        path = self.path.rstrip('/')
+        m = re.match(r'^/api/mos/admin/tokens/([a-f0-9]+)$', path)
+        if m:
+            email = self.auth_header()
+            if not email:
+                self.send_json(401, {"error": "Non autorisé"}); return
+            tid = m.group(1)
+            con = sqlite3.connect(DB)
+            con.execute("UPDATE mos_tokens SET actif=0 WHERE id=?", (tid,))
+            con.commit()
+            con.close()
+            self.send_json(200, {"ok": True, "revoked": tid}); return
         self.send_json(404, {"error": "Route non trouvée"})
 
     def do_GET(self):
@@ -561,6 +659,28 @@ class Handler(BaseHTTPRequestHandler):
             rows = [row_to_dict(cur, r) for r in cur.fetchall()]
             con.close()
             self.send_json(200, rows); return
+
+        # --- ADMIN: statut IA (Claude + ChatGPT) ---
+        if path == '/api/mos/admin/ai-status':
+            email = self.auth_header()
+            if not email:
+                self.send_json(401, {"error": "Non autorisé"}); return
+            self.send_json(200, {
+                "claude":  bool(ANTHROPIC_API_KEY),
+                "chatgpt": bool(OPENAI_API_KEY)
+            }); return
+
+        # --- ADMIN: lister les jetons MOS ---
+        if path == '/api/mos/admin/tokens':
+            email = self.auth_header()
+            if not email:
+                self.send_json(401, {"error": "Non autorisé"}); return
+            con = sqlite3.connect(DB)
+            cur = con.cursor()
+            cur.execute("SELECT * FROM mos_tokens ORDER BY created_at DESC")
+            rows = [row_to_dict(cur, r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(200, {"tokens": rows}); return
 
         self.send_json(404, {"error": "Route non trouvée"})
 
